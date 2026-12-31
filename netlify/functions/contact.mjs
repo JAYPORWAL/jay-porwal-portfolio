@@ -1,9 +1,5 @@
 // Netlify Serverless Function (FREE tier: 125K invocations/month)
-// Endpoint: /api/contact (native v2 route + redirect) and /.netlify/functions/contact
-
-export const config = {
-  path: '/api/contact',
-};
+// Served directly at /.netlify/functions/contact AND via /api/contact redirect
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -73,7 +69,12 @@ export default async function handler(req) {
     });
 
     if (!resendRes.ok) {
-      throw new Error(`Resend HTTP ${resendRes.status}`);
+      const detail = await resendRes.text().catch(() => '');
+      console.error('Resend API error:', resendRes.status, detail);
+      return new Response(
+        JSON.stringify({ error: `Email delivery failed (Resend ${resendRes.status}). Check RESEND_API_KEY and CONTACT_FROM_EMAIL in Netlify.` }),
+        { status: 502, headers: { 'Content-Type': 'application/json' } }
+      );
     }
 
     return new Response(

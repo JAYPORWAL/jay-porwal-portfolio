@@ -57,24 +57,74 @@ export function ContactSection() {
     };
 
     try {
-      // 1) Primary: dedicated backend API (/api/contact -> backend/server.mjs locally, Netlify/Vercel Function in prod)
-      const apiRes = await fetch('/api/contact', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(jsonPayload),
-      });
+      // Try the right endpoint for each host:
+      // - Netlify (.netlify.app): direct function path first (zero redirect issues!)
+      // - Local / Vercel / Custom domain: /api/contact first, then Netlify function path
+      const endpoints = window.location.hostname.endsWith('.netlify.app')
+        ? ['/.netlify/functions/contact', '/api/contact']
+        : ['/api/contact', '/.netlify/functions/contact'];
 
-      if (apiRes.ok) {
-        const data = (await apiRes.json().catch(() => ({}))) as {
-          message?: string;
-          emailSent?: boolean;
-        };
-        setStatus(data.emailSent === false ? 'error' : 'success');
-        setStatusNote(
-          data.emailSent === false
-            ? data.message ?? `Saved locally only — configure RESEND_API_KEY to receive emails at ${siteConfig.email}.`
-            : data.message ?? 'Message sent — thank you for reaching out!'
-        );
+      let lastError = '';
+
+      for (const endpoint of endpoints) {
+        const apiRes = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(jsonPayload),
+        });
+
+        const isJson = apiRes.headers.get('content-type')?.includes('application/json');
+
+        if (apiRes.ok && isJson) {
+          const data = (await apiRes.json().catch(() => ({}))) as {
+            message?: string;
+            emailSent?: boolean;
+          };
+          setStatus(data.emailSent === false ? 'error' : 'success');
+          setStatusNote(
+            data.emailSent === false
+              ? data.message ?? `Saved locally only — configure RESEND_API_KEY to receive emails at ${siteConfig.email}.`
+              : data.message ?? 'Message sent — thank you for reaching out!'
+          );
+          setName('');
+          setEmail('');
+          setSubject('');
+          setMessage('');
+          return;
+        }
+
+        if (isJson) {
+          const errData = (await apiRes.json().catch(() => ({}))) as { error?: string };
+          lastError = errData.error ?? `HTTP ${apiRes.status}`;
+          if (errData.error === 'email_provider_not_configured') {
+            break;
+          }
+          // Real validation/provider error (400/429/500) — surface immediately
+          if (apiRes.status !== 404) {
+            throw new Error(lastError);
+          }
+        } else {
+          lastError = `HTTP ${apiRes.status}`;
+        }
+      }
+
+      // Final fallback: Netlify Forms (if deployed without RESEND_API_KEY)
+      const formPayload = new URLSearchParams({
+        'form-name': 'contact',
+        'bot-field': botField,
+        name: jsonPayload.name,
+        email: jsonPayload.email,
+        subject: jsonPayload.subject,
+        message: jsonPayload.message,
+      });
+      const netlifyRes = await fetch('/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: formPayload.toString(),
+      });
+      if (netlifyRes.ok) {
+        setStatus('success');
+        setStatusNote('Message received — thank you for reaching out.');
         setName('');
         setEmail('');
         setSubject('');
@@ -82,38 +132,7 @@ export function ContactSection() {
         return;
       }
 
-      const errData = (await apiRes.json().catch(() => ({}))) as { error?: string };
-
-      // 2) Graceful fallback: Netlify Forms when deployed on Netlify without RESEND_API_KEY
-      const shouldTryNetlifyForms =
-        apiRes.status === 404 || errData.error === 'email_provider_not_configured';
-
-      if (shouldTryNetlifyForms) {
-        const formPayload = new URLSearchParams({
-          'form-name': 'contact',
-          'bot-field': botField,
-          name: jsonPayload.name,
-          email: jsonPayload.email,
-          subject: jsonPayload.subject,
-          message: jsonPayload.message,
-        });
-        const netlifyRes = await fetch('/', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: formPayload.toString(),
-        });
-        if (netlifyRes.ok) {
-          setStatus('success');
-          setStatusNote('Message received — thank you for reaching out.');
-          setName('');
-          setEmail('');
-          setSubject('');
-          setMessage('');
-          return;
-        }
-      }
-
-      throw new Error(errData.error ?? `HTTP ${apiRes.status}`);
+      throw new Error(lastError || `HTTP ${netlifyRes.status}`);
     } catch (err) {
       setStatus('error');
       const msg = err instanceof Error ? err.message : '';
