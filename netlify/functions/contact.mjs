@@ -1,5 +1,9 @@
 // Netlify Serverless Function (FREE tier: 125K invocations/month)
-// Endpoint: /api/contact (via netlify.toml redirect) or /.netlify/functions/contact
+// Endpoint: /api/contact (native v2 route + redirect) and /.netlify/functions/contact
+
+export const config = {
+  path: '/api/contact',
+};
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
