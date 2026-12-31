@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+backend/node_modules/
+
+# Production build
+dist/
+tsconfig.tsbuildinfo
+
+# Secrets & local data (NEVER commit!)
+.env
+.env.*
+backend/.env
+backend/.env.*
+!backend/.env.example
+backend/data/messages.json
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

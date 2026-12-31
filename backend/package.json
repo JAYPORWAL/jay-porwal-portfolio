@@ -1,0 +1,14 @@
+{
+  "name": "jay-portfolio-backend",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Standalone zero-dependency Node.js contact API for Jay Porwal's portfolio",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node --watch server.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
