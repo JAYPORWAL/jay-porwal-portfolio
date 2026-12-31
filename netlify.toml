@@ -5,6 +5,7 @@
 
 [build.environment]
   NODE_VERSION = "20"
+  SECRETS_SCAN_OMIT_KEYS = "PORT,CONTACT_TO_EMAIL,CONTACT_FROM_EMAIL,ALLOWED_ORIGIN"
 
 [[redirects]]
   from = "/api/*"
